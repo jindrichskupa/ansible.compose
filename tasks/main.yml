@@ -1,3 +1,12 @@
 ---
-- include_tasks: configure.yml
-- include_tasks: systemd.yml
+- name: Configure compose project
+  ansible.builtin.include_tasks: configure.yml
+- name: Configure systemd unit
+  ansible.builtin.include_tasks: systemd.yml
+
+# Run the handlers now, while this role instance's variables and the
+# `_docker_compose_*` facts are still its own. The role is often used several
+# times in one play (one instance per compose project); deferring the handlers
+# to the end of the play would apply only the last instance's facts.
+- name: Apply compose changes now
+  ansible.builtin.meta: flush_handlers

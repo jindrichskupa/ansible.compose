@@ -1,15 +1,15 @@
 ---
 - name: Create docker-compose systemd unit
-  template:
+  ansible.builtin.template:
     src: "docker-compose.service.j2"
     dest: "/etc/systemd/system/{{ docker_app_name }}-docker-compose.service"
+    mode: "0644"
   notify:
     - reload systemd
   when: docker_systemd
 
-
 - name: Enable docker-compose via systemd
-  systemd:
+  ansible.builtin.systemd:
     name: "{{ docker_app_name }}-docker-compose"
     enabled: true
   when: docker_systemd

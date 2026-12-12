@@ -1,6 +1,42 @@
 ---
 # handlers file for compose
-- name: reload systemd
-  systemd:
-    name: "{{ docker_app_name }}-docker-compose"
-    daemon_reload: yes
+#
+# Handlers run in the order they are defined here, so the systemd daemon is
+# reloaded before the unit is restarted.
+- name: reload systemd  # noqa: name[casing] - kept for backward compatibility
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart compose project via systemd
+  ansible.builtin.systemd:
+    name: "{{ _docker_compose_unit }}"
+    state: restarted
+  listen: compose apply changes
+  when:
+    - _docker_compose_apply | default(false) | bool
+    - _docker_compose_systemd | default(false) | bool
+
+- name: Apply docker-compose.yml changes
+  community.docker.docker_compose_v2:
+    project_src: "{{ _docker_compose_project_src }}"
+    state: present
+    recreate: auto
+  listen: compose apply changes
+  when:
+    - _docker_compose_apply | default(false) | bool
+    - not (_docker_compose_systemd | default(false) | bool)
+    - _docker_compose_compose_changed | default(false) | bool
+
+- name: Recreate services affected by changed configuration files
+  community.docker.docker_compose_v2:
+    project_src: "{{ _docker_compose_project_src }}"
+    state: present
+    recreate: always
+    services: "{{ omit if (_docker_compose_restart_all | default(true) | bool) else _docker_compose_restart_services }}"
+    # targeted restart must not recreate e.g. a database the service depends on
+    dependencies: "{{ _docker_compose_restart_all | default(true) | bool }}"
+  listen: compose apply changes
+  when:
+    - _docker_compose_apply | default(false) | bool
+    - not (_docker_compose_systemd | default(false) | bool)
+    - _docker_compose_files_changed | default(false) | bool
