@@ -8,6 +8,33 @@ Requirements
 
 * debian based distribution
 * docker installed, you can use [this](https://galaxy.ansible.com/jindrichskupa/ansible_docker) role
+* for applying changes (`docker_compose_restart_on_change: true`, default) with `docker_systemd: false`:
+  * collection `community.docker` >= 3.7.0 on the controller (bundled in the `ansible` package)
+  * Docker Compose v2 plugin (`docker compose`) on the target host
+
+Applying changes
+----------------
+
+Since v0.0.4 the role applies changes of the templated files to the running
+project. A handler is notified only when `docker-compose.yml` or a file from
+`docker_compose_files` really changes (template task reports `changed`):
+
+| `docker_systemd` | what changed | action |
+|---|---|---|
+| `true` | anything | `systemctl restart <docker_app_name>-docker-compose` (unit runs `down` + `up -d`) |
+| `false` | `docker-compose.yml` | `docker compose up -d` (`recreate: auto`, only services whose definition changed are recreated) |
+| `false` | file with `services: [...]` | `docker compose up -d --force-recreate --no-deps <services>` |
+| `false` | file without `services` | `docker compose up -d --force-recreate` (whole project) |
+
+Notes:
+
+* handlers are flushed at the end of the role (`meta: flush_handlers`), so each
+  role instance applies its own project right away; this also runs handlers
+  notified earlier in the play
+* the apply step runs `up -d`, so a project that was not running gets started
+* `--check` reports the apply step as changed but does not touch containers
+* set `docker_compose_restart_on_change: false` to keep the old behaviour
+  (template only, restart manually)
 
 Example Playbook
 ----------------
@@ -38,6 +65,14 @@ Example Playbook
         docker_compose_files:
           - template: compose/promtail/config.yaml
             destination: promtail/config.yaml
+            # optional: services recreated when this file changes,
+            # whole project when omitted
+            services:
+              - promtail
+            # optional: file mode
+            mode: "0644"
+        # apply changes of templated files to running containers, default: true
+        docker_compose_restart_on_change: true
         # will create empty dirs in project directory
         docker_compose_dirs:
           - promtail

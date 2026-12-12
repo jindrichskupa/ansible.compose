@@ -4,3 +4,18 @@ docker_compose_version: 1.29.2
 docker_compose_template: ""
 docker_compose_files: []
 docker_systemd: false
+
+# Apply changes of the templated files to the running project.
+#
+# When `docker-compose.yml` or any of `docker_compose_files` really changes
+# (the template task reports `changed`), a handler applies it:
+#   * docker_systemd: true  -> the `<docker_app_name>-docker-compose` unit is restarted
+#   * docker_systemd: false -> `docker compose up -d` (community.docker.docker_compose_v2)
+#       - docker-compose.yml changed -> recreate: auto (only services whose
+#         definition changed are recreated)
+#       - a config file changed      -> recreate: always for the services listed
+#         in that file's `services` key, or for the whole project when the key
+#         is missing
+# Set to false to keep the pre-v0.0.4 behaviour (template only, never touch
+# running containers).
+docker_compose_restart_on_change: true

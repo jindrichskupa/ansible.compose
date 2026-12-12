@@ -1,4 +1,6 @@
 galaxy_info:
+  role_name: compose
+  namespace: jindrichskupa
   author: Jindrich Skupa
   description: Role for docker-compose management via ansible
   company: Enrian Partner a.s.
@@ -7,7 +9,7 @@ galaxy_info:
 
   license: MIT
 
-  min_ansible_version: 2.4
+  min_ansible_version: "2.14"
 
   platforms:
     - name: Debian
@@ -15,7 +17,7 @@ galaxy_info:
         - buster
   galaxy_tags:
     - docker
-    - "docker-compose"
+    - dockercompose
     - compose
     - composer
 

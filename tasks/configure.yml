@@ -1,23 +1,45 @@
 ---
 - name: Create application base path
-  file:
+  ansible.builtin.file:  # noqa: risky-file-permissions - keep existing permissions
     path: "{{ docker_compose_base }}/{{ docker_app_name }}/"
     state: directory
+
 - name: Create application directories
-  file:
+  ansible.builtin.file:  # noqa: risky-file-permissions - keep existing permissions
     path: "{{ docker_compose_base }}/{{ docker_app_name }}/{{ item }}"
     state: directory
-    recurse: yes
+    recurse: true
   with_items: "{{ docker_compose_dirs }}"
 
 - name: Create docker-compose.yml configuration file
-  template:
+  ansible.builtin.template:
     src: "{{ docker_compose_template }}"
     dest: "{{ docker_compose_base }}/{{ docker_app_name }}/docker-compose.yml"
-    mode: 0644
+    mode: "0644"
+  register: _docker_compose_template_result
+  notify: compose apply changes
 
 - name: Create additional configuration files
-  template:
+  ansible.builtin.template:
     src: "{{ item.template }}"
     dest: "{{ docker_compose_base }}/{{ docker_app_name }}/{{ item.destination }}"
+    mode: "{{ item.mode | default(omit) }}"
   with_items: "{{ docker_compose_files }}"
+  register: _docker_compose_files_result
+  notify: compose apply changes
+
+- name: Collect services affected by changed configuration files
+  vars:
+    _changed: "{{ _docker_compose_files_result.results | default([]) | selectattr('changed') | list }}"
+  # Handlers are shared by all instances of this role in a play and would see
+  # the variables of the last instance, so pass everything they need as facts.
+  ansible.builtin.set_fact:
+    _docker_compose_project_src: "{{ docker_compose_base }}/{{ docker_app_name }}"
+    _docker_compose_unit: "{{ docker_app_name }}-docker-compose"
+    _docker_compose_systemd: "{{ docker_systemd | bool }}"
+    _docker_compose_apply: "{{ docker_compose_restart_on_change | bool }}"
+    _docker_compose_compose_changed: "{{ _docker_compose_template_result is changed }}"
+    _docker_compose_files_changed: "{{ _changed | length > 0 }}"
+    # whole project when any changed file does not declare its services
+    _docker_compose_restart_all: "{{ _changed | rejectattr('item.services', 'defined') | list | length > 0 }}"
+    _docker_compose_restart_services: "{{ _changed | selectattr('item.services', 'defined') | map(attribute='item.services') | flatten | unique | list }}"
